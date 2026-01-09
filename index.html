@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Atlas Histórico: La Trompa y sus Orígenes</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Inter:wght@300;400;600&display=swap');
+        
+        :root {
+            --gold: #f59e0b;
+            --dark-blue: #0f172a;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--dark-blue);
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+
+        h1, h2, h3 {
+            font-family: 'Cinzel', serif;
+        }
+
+        /* Contenedor del Mapa */
+        .map-viewport {
+            position: relative;
+            width: 100%;
+            border-radius: 1.5rem;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            aspect-ratio: 16/9;
+            overflow: hidden;
+            background: #000;
+        }
+
+        .map-image {
+            width: 100%;
+            height: 100%;
+            background-image: url('https://images.unsplash.com/photo-1526778548025-fa2f459cd5c1?q=80&w=2000');
+            background-size: cover;
+            background-position: center;
+            transition: transform 1.2s cubic-bezier(0.65, 0, 0.35, 1);
+            transform-origin: center center;
+        }
+
+        .map-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.4);
+            pointer-events: none;
+        }
+
+        /* Marcadores */
+        .marker {
+            position: absolute;
+            width: 24px;
+            height: 24px;
+            background: var(--gold);
+            border: 4px solid white;
+            border-radius: 50%;
+            cursor: pointer;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 15px rgba(245, 158, 11, 0.8);
+            transition: opacity 0.4s ease, transform 0.3s ease;
+            z-index: 20;
+        }
+
+        .marker:hover {
+            transform: translate(-50%, -50%) scale(1.3);
+        }
+
+        /* Zooms */
+        .zoom-europe { transform: scale(4.5) translate(1%, 15%); }
+        .zoom-america { transform: scale(5) translate(28%, -5%); } 
+        .zoom-africa { transform: scale(4) translate(-2%, -10%); }
+        .zoom-asia { transform: scale(4.5) translate(-10%, 12%); }
+        .zoom-oceania { transform: scale(5) translate(-35%, -25%); }
+
+        .is-transitioning .marker, .is-transitioning .label-tag, .zoomed .marker, .zoomed .label-tag {
+            opacity: 0 !important;
+            pointer-events: none !important;
+        }
+
+        /* Desglose de Instrumentos */
+        #instrument-grid {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 2rem;
+            padding: 2rem;
+            z-index: 40;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.5s ease-in-out;
+            flex-wrap: wrap;
+        }
+
+        .zoomed #instrument-grid {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .instrument-card {
+            width: 200px;
+            background: rgba(15, 23, 42, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            border-radius: 1rem;
+            overflow: hidden;
+            transition: transform 0.3s ease, border-color 0.3s ease;
+            cursor: pointer;
+            animation: slideUp 0.6s ease forwards;
+            opacity: 0;
+        }
+
+        @keyframes slideUp {
+            from { transform: translateY(30px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        .instrument-card:hover {
+            transform: translateY(-10px);
+            border-color: var(--gold);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        .instrument-card img {
+            width: 100%;
+            height: 120px;
+            object-fit: cover;
+            background: #1e293b;
+        }
+
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .view-section {
+            display: none;
+            animation: fadeIn 0.5s ease-out;
+        }
+
+        .view-section.active {
+            display: block;
+        }
+
+        /* Coordenadas */
+        .pos-europe { top: 32%; left: 49%; }
+        .pos-america { top: 52%; left: 22%; }
+        .pos-africa { top: 60%; left: 52%; }
+        .pos-asia { top: 38%; left: 60%; }
+        .pos-oceania { top: 78%; left: 82%; }
+
+        .label-tag {
+            pointer-events: none;
+            transition: opacity 0.4s ease;
+            font-size: 11px;
+            font-weight: bold;
+            background: rgba(0,0,0,0.6);
+            padding: 4px 10px;
+            border-radius: 4px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            border: 1px solid rgba(245, 158, 11, 0.2);
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Estilo para la barra indicadora dinámica en el menú */
+        .nav-link {
+            position: relative;
+            padding-bottom: 4px;
+        }
+        
+        #nav-indicator {
+            position: absolute;
+            bottom: -2px;
+            height: 3px;
+            background-color: var(--gold);
+            border-radius: 2px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 0 8px rgba(245, 158, 11, 0.5);
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Animaciones para el Modal */
+        #modal-overlay {
+            transition: opacity 0.3s ease-in-out, visibility 0.3s;
+            visibility: hidden;
+            opacity: 0;
+        }
+        #modal-overlay.active {
+            visibility: visible;
+            opacity: 1;
+        }
+        #modal-container {
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            transform: scale(0.8) translateY(20px);
+        }
+        #modal-overlay.active #modal-container {
+            transform: scale(1) translateY(0);
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <!-- Navegación -->
+    <nav class="fixed top-0 w-full z-50 glass-panel px-6 py-4 flex flex-col gap-0 shadow-lg border-b border-white/5">
+        <div class="flex justify-between items-center w-full">
+            <div class="flex items-center gap-3">
+                <div class="bg-amber-500 p-2 rounded-lg">
+                    <i data-lucide="music" class="text-slate-900 w-6 h-6"></i>
+                </div>
+                <span class="text-xl font-bold tracking-tighter uppercase text-amber-500">Historia de la Trompa</span>
+            </div>
+            
+            <!-- Contenedor del Menú con Indicador -->
+            <div class="hidden md:flex gap-8 relative items-center" id="nav-container">
+                <button id="btn-main-menu" onclick="switchView('main-menu', this)" class="nav-link text-amber-500 font-semibold uppercase tracking-widest text-sm transition-colors">Inicio</button>
+                <button id="btn-world-map" onclick="switchView('world-map', this)" class="nav-link text-slate-400 hover:text-amber-500 font-semibold uppercase tracking-widest text-sm transition-colors">Mapa</button>
+                <button id="btn-timeline" onclick="switchView('timeline', this)" class="nav-link text-slate-400 hover:text-amber-500 font-semibold uppercase tracking-widest text-sm transition-colors">Cronología</button>
+                
+                <!-- La barrita naranja dinámica -->
+                <div id="nav-indicator"></div>
+            </div>
+
+            <div class="text-xs text-slate-500">David Contreras Caro</div>
+        </div>
+    </nav>
+
+    <div class="pt-32 pb-12 px-4 max-w-7xl mx-auto">
+        
+        <section id="main-menu" class="view-section active text-center py-20">
+            <div class="max-w-3xl mx-auto flex flex-col min-h-[60vh]">
+                <div class="flex-grow">
+                    <h1 class="text-5xl md:text-7xl font-bold mb-6 leading-tight">Explora los <span class="text-amber-500">Sonidos</span> de la Antigüedad</h1>
+                    <p class="text-slate-400 text-lg mb-10">Viaja por el mapa para descubrir los primeros instrumentos, que fueron descubiertos gracias a las necesidades de las personas, como, por ejemplo, La supervivencia, sobrellevar los gélidos inviernos y alimentarse. Dando lugar, de forma accidedntal, los primeros instrumentos de la historia de la música.</p>
+                    <button onclick="switchView('world-map', document.getElementById('btn-world-map'))" class="bg-amber-500 hover:bg-amber-600 text-slate-900 px-10 py-4 rounded-full font-bold text-lg transition-all shadow-xl shadow-amber-500/20">
+                        Comenzar Exploración
+                    </button>
+                </div>
+                
+                <!-- Pie de página solicitado -->
+                <footer class="mt-20 border-t border-white/5 pt-8">
+                    <p class="text-[10px] text-slate-500 uppercase tracking-widest">Todo el trabajo ha sido realizado por David Contreras Caro, para la asignatura de Literatura de la Trompa. (RCPMA, Curso 2025/2026) </p>
+                </footer>
+            </div>
+        </section>
+
+        <section id="world-map" class="view-section">
+            <div class="relative">
+                <div id="map-parent" class="map-viewport shadow-2xl relative">
+                    <div id="map-bg" class="map-image"></div>
+                    <div class="map-overlay"></div>
+                    
+                    <div class="marker pos-europe" onclick="handleMapClick('Europe')"></div>
+                    <div class="marker pos-america" onclick="handleMapClick('America')"></div>
+                    <div class="marker pos-africa" onclick="handleMapClick('Africa')"></div>
+                    <div class="marker pos-asia" onclick="handleMapClick('Asia')"></div>
+                    <div class="marker pos-oceania" onclick="handleMapClick('Oceania')"></div>
+
+                    <div class="label-tag absolute pos-europe mt-6">Europa</div>
+                    <div class="label-tag absolute pos-america mt-6">América</div>
+                    <div class="label-tag absolute pos-africa mt-6">África</div>
+                    <div class="label-tag absolute pos-asia mt-6">Asia</div>
+                    <div class="label-tag absolute pos-oceania mt-6">Oceanía</div>
+
+                    <div id="instrument-grid"></div>
+
+                    <button id="reset-zoom" onclick="resetZoom()" class="hidden absolute bottom-6 left-1/2 -translate-x-1/2 bg-amber-500 text-slate-900 px-6 py-2 rounded-full font-bold text-xs uppercase z-[50] shadow-lg hover:bg-white transition-colors">
+                        Volver al Mapa Global
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <section id="timeline" class="view-section">
+            <h2 class="text-3xl font-bold mb-12 text-center uppercase tracking-widest text-amber-500">Cronología de Hallazgos</h2>
+            <div id="timeline-content" class="max-w-4xl mx-auto space-y-8 border-l-2 border-slate-800 pl-8"></div>
+        </section>
+
+    </div>
+
+    <!-- MODAL -->
+    <div id="modal-overlay" class="fixed inset-0 z-[60] bg-black/90 flex items-center justify-center p-4" onclick="closeModal()">
+        <div id="modal-container" class="glass-panel w-full max-w-4xl rounded-3xl overflow-hidden flex flex-col md:flex-row shadow-2xl" onclick="event.stopPropagation()">
+            <div class="md:w-1/2 h-64 md:h-auto bg-slate-800 flex items-center justify-center p-4">
+                <img id="modal-img" src="" class="max-w-full max-h-full object-contain rounded-lg shadow-2xl" alt="Detalle">
+            </div>
+            <div class="md:w-1/2 p-8 relative flex flex-col">
+                <button onclick="closeModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white transition-colors">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+                <h2 id="modal-name" class="text-3xl font-bold mb-2 text-amber-500"></h2>
+                <div id="modal-date" class="text-xs font-bold text-slate-500 mb-6 uppercase tracking-widest"></div>
+                <div class="space-y-6 text-slate-300 overflow-y-auto no-scrollbar max-h-[45vh]">
+                    <p id="modal-desc" class="italic border-l-2 border-amber-500 pl-4"></p>
+                    <p id="modal-history"></p>
+                    <div id="uses-container">
+                        <h4 class="text-white font-bold text-sm mb-2 text-amber-500/80 uppercase">USOS:</h4>
+                        <div id="modal-uses" class="flex flex-wrap gap-2 text-xs"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const imgBruniquel = "https://elchesemueve.com/images/blog/naturaleza/Estalactitas-Estalagnitas-Diferencias.jpg"; 
+        const imgFlauta = "https://i0.wp.com/elretohistorico.com/wp-content/uploads/2020/05/piscal-hd-03-e1589064348140.jpg?resize=780%2C450&ssl=1";
+        const imgLitofono = "https://www.reino-minerales.es/wp-content/uploads/2025/06/instrument-Lithophone.jpg"; 
+        const imgCharonia = "https://storage.googleapis.com/conchology-pictures/gastropods/Charonia_lampas_lampas_4.jpg"; 
+        const imgOlem = "https://www.researchgate.net/profile/Rafael-Diaz-6/publication/336200343/figure/fig3/AS:809355989499904@1569976913849/Figura-7b-Pieza-V-C-96-59-a-b-Knoechenfloete-und-Streichbogen-Ethnologisches-Museum.png";
+        const imgTeponaztli = "https://preview.redd.it/a-talamancan-funerary-drum-info-below-v0-ex37x14hjjnb1.jpg?width=600&format=pjpg&auto=webp&s=77ec390b812d28601e73664697144996b902453a";
+
+        const commonLitofono = {
+            name: "Litófono", 
+            date: "Hace 10.000 años", 
+            description: "Piedras agrupadas por tamaños que producen sonidos al chocar.", 
+            history: "Se descubrió por todo el mundo. Los primeros humanos notaron que al chocar dos piedras producían sonido y dependiendo del tamaño de la piedra afectaba a la altura de las notas (más grandes, grave. Más pequeñas, agudo).", 
+            uses: ["Rituales", "Entretenimiento", "Señalización"], 
+            image: imgLitofono 
+        };
+
+        const database = {
+            "Europe": { name: "Europa", zoomClass: "zoom-europe", items: [
+                { name: "Estructuras de Bruniquel", date: "Hace 176.500 años", location: "Francia", description: "Estructuras circulares de estalagmitas.", history: "Ubicadas en las Cuevas de Bruniquel, Francia. Los homínidos agruparon estalagmitas según su tono para crear espacios sonoros únicos.", uses: ["Danzas", "Rituales", "Entretenimiento"], image: imgBruniquel },
+                { name: "Flauta de Divje Babe", date: "Hace 60.000 años", location: "Eslovenia", description: "Fémur de oso con perforaciones. Es de Eslovenia.", history: "Considerada la flauta más antigua. Sus agujeros están alineados para permitir tocar notas musicales específicas.", uses: ["Música", "Rituales"], image: imgFlauta },
+                { ...commonLitofono, location: "Europa" }
+            ]},
+            "Africa": { name: "África", zoomClass: "zoom-africa", items: [
+                { name: "El Olem", date: "Hace 20.000 años", location: "África Central", description: "Arco musical originario de África Central.", history: "Se descubrió accidentalmente durante la caza: al tensar la cuerda con la flecha y soltarla, los cazadores notaron que producía una especie de sonido musical vibratorio, y posteriormente lo tacaban con un palo, en vez de con la mano.", uses: ["Rituales", "Bailes"], image: imgOlem },
+                { ...commonLitofono, location: "África" }
+            ]},
+            "Asia": { name: "Asia", zoomClass: "zoom-asia", items: [
+                { 
+                    name: "Charonia Lampas", 
+                    date: "Hace 17.000 años", 
+                    location: "Asia Menor", 
+                    description: "Gran concha marina brillante", 
+                    history: "Debido a su proximidad con el mar, decidieron meterse más profundo en el mar y se tomapron con ella. Y al soplar para sacar la comida que había dentro, produjo un gran sonido. ", 
+                    uses: ["Señalización", "Rituales", "Celebraciones"], 
+                    image: imgCharonia 
+                },
+                { ...commonLitofono, location: "Asia" }
+            ]},
+            "America": { name: "América", zoomClass: "zoom-america", items: [
+                { 
+                    name: "El Teponaztli", 
+                    date: "Hace 2.000 años", 
+                    location: "México", 
+                    description: "Tambor de roble. México", 
+                    history: "Debido a su espacio geográfico, contaban con abundantes robles, material fácil de tallar. Algunos troncos estaban huecos y cuando lo fueron a tallar, este hizo un gran sonido.", 
+                    uses: ["Rituales religiosos", "Señalización eventos importantes", "Señales a los guerreros"], 
+                    image: imgTeponaztli 
+                },
+                { ...commonLitofono, location: "América" }
+            ]},
+            "Oceania": { name: "Oceanía", zoomClass: "zoom-oceania", items: [
+                { ...commonLitofono, location: "Oceanía" }
+            ]}
+        };
+
+        function moveIndicator(element) {
+            const indicator = document.getElementById('nav-indicator');
+            if (!element) return;
+            
+            indicator.style.width = `${element.offsetWidth}px`;
+            indicator.style.left = `${element.offsetLeft}px`;
+            
+            document.querySelectorAll('.nav-link').forEach(link => {
+                link.classList.replace('text-amber-500', 'text-slate-400');
+            });
+            element.classList.replace('text-slate-400', 'text-amber-500');
+        }
+
+        function switchView(viewId, element) {
+            document.querySelectorAll('.view-section').forEach(s => s.classList.remove('active'));
+            document.getElementById(viewId).classList.add('active');
+            
+            moveIndicator(element);
+
+            if(viewId === 'timeline') generateTimeline();
+            resetZoom();
+        }
+
+        function handleMapClick(id) {
+            const mapBg = document.getElementById('map-bg');
+            const mapParent = document.getElementById('map-parent');
+            const data = database[id];
+
+            mapParent.classList.add('zoomed');
+            mapBg.className = 'map-image ' + data.zoomClass;
+            document.getElementById('reset-zoom').classList.remove('hidden');
+
+            const grid = document.getElementById('instrument-grid');
+            grid.innerHTML = '';
+            data.items.forEach((item, index) => {
+                const card = document.createElement('div');
+                card.className = "instrument-card";
+                card.style.animationDelay = `${index * 0.15}s`;
+                card.innerHTML = `
+                    <img src="${item.image}" alt="${item.name}" onerror="this.src='https://via.placeholder.com/200x120?text=Instrumento'">
+                    <div class="p-3 text-center">
+                        <h4 class="font-bold text-amber-500 text-xs mb-1">${item.name}</h4>
+                        <p class="text-[9px] text-slate-400 uppercase tracking-tighter">${item.date}</p>
+                    </div>
+                `;
+                card.onclick = (e) => { e.stopPropagation(); openModal(item); };
+                grid.appendChild(card);
+            });
+        }
+
+        function resetZoom() {
+            const mapParent = document.getElementById('map-parent');
+            if (!mapParent.classList.contains('zoomed')) return;
+            mapParent.classList.add('is-transitioning');
+            mapParent.classList.remove('zoomed');
+            document.getElementById('map-bg').className = 'map-image';
+            document.getElementById('reset-zoom').classList.add('hidden');
+            
+            setTimeout(() => {
+                mapParent.classList.remove('is-transitioning');
+                document.getElementById('instrument-grid').innerHTML = '';
+            }, 1000);
+        }
+
+        function openModal(item) {
+            const overlay = document.getElementById('modal-overlay');
+            document.getElementById('modal-name').innerText = item.name;
+            document.getElementById('modal-date').innerText = item.date;
+            document.getElementById('modal-desc').innerText = item.description;
+            document.getElementById('modal-history').innerText = item.history;
+            document.getElementById('modal-img').src = item.image;
+            const usesList = document.getElementById('modal-uses');
+            usesList.innerHTML = '';
+            item.uses.forEach(u => usesList.innerHTML += `<span class="bg-slate-800 px-3 py-1 rounded-full text-amber-500 border border-amber-500/30">${u}</span>`);
+            
+            overlay.classList.add('active');
+            lucide.createIcons();
+        }
+
+        function closeModal() {
+            const overlay = document.getElementById('modal-overlay');
+            overlay.classList.remove('active');
+        }
+
+        function generateTimeline() {
+            const container = document.getElementById('timeline-content');
+            container.innerHTML = '';
+            const all = [];
+            Object.values(database).forEach(cat => cat.items.forEach(i => {
+                if (!all.some(a => a.name === i.name)) all.push(i);
+            }));
+            
+            all.sort((a,b) => (parseInt(b.date.replace(/[^0-9]/g, '')) || 0) - (parseInt(a.date.replace(/[^0-9]/g, '')) || 0));
+            
+            all.forEach(item => {
+                const div = document.createElement('div');
+                div.className = "bg-slate-900/50 p-6 rounded-2xl border border-slate-800 hover:border-amber-500 cursor-pointer group transition-all duration-300 transform hover:scale-[1.02]";
+                div.onclick = () => openModal(item);
+                div.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <div class="text-amber-500 font-bold text-xs mb-1 uppercase tracking-widest">${item.date}</div>
+                            <h3 class="text-xl font-bold group-hover:text-amber-500 transition-colors">${item.name}</h3>
+                            <p class="text-slate-500 text-sm italic">${item.location}</p>
+                        </div>
+                        <i data-lucide="chevron-right" class="text-slate-700 group-hover:text-amber-500 transition-colors"></i>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+            lucide.createIcons();
+        }
+
+        window.onload = () => {
+            lucide.createIcons();
+            setTimeout(() => moveIndicator(document.getElementById('btn-main-menu')), 100);
+        };
+    </script>
+</body>
+</html>
